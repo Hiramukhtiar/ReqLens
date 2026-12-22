@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReqLens — AI-Powered Requirement Checker</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#f4f6fb;color:#1e293b;min-height:100vh}
+header{background:#172554;padding:28px 40px;text-align:left}
+header h1{font-size:30px;color:#fff}
+header p{color:#bfdbfe;margin-top:6px;font-size:15px}
+.wrap{max-width:920px;margin:26px auto;padding:0 18px 40px}
+.card{background:#fff;border:1px solid #dbe3f0;border-radius:16px;padding:22px;margin-bottom:20px;box-shadow:0 4px 16px rgba(15,23,42,.06)}
+.card h2{font-size:17px;margin-bottom:14px;color:#172554}
+.drop{border:2px dashed #94a3b8;border-radius:12px;padding:26px;text-align:center;color:#64748b;cursor:pointer;background:#f8fafc;transition:.2s}
+.drop:hover{border-color:#818cf8;color:#bfdbfe}
+.drop b{color:#334155}
+button{background:#2563eb;color:#fff;border:0;padding:11px 22px;border-radius:10px;font-size:15px;cursor:pointer;font-weight:600}
+button:hover{opacity:.9}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+input[type=text]{flex:1;min-width:260px;padding:12px 14px;border-radius:10px;border:1px solid #475569;background:#f4f6fb;color:#1e293b;font-size:15px}
+select{padding:12px;border-radius:10px;border:1px solid #475569;background:#f4f6fb;color:#1e293b;font-size:15px}
+.status{margin-top:12px;color:#15803d;font-size:14px}
+.answer{background:#eff6ff;border:1px solid #bfdbfe;border-left:4px solid #2563eb;border-radius:10px;padding:16px;margin-top:16px;line-height:1.65;white-space:pre-wrap}
+.check{margin-top:12px;font-size:14px}
+.ok{color:#15803d}.warn{color:#b45309}
+.src{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-top:10px;font-size:14px;color:#475569;line-height:1.55}
+.src b{color:#172554}
+.badge{display:inline-block;background:#334155;color:#bfdbfe;border-radius:20px;padding:2px 10px;font-size:12px;margin-left:6px}
+footer{text-align:center;color:#64748b;font-size:13px;padding:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔍 ReqLens</h1>
+  <p>AI-Powered Requirement Checker — find mistakes before design starts</p>
+</header>
+<div class="wrap">
+  <div class="card">
+    <h2>📂 1. Upload your documents</h2>
+    <div class="drop" id="drop" onclick="document.getElementById('files').click()">
+      <b>Click to choose PDF files</b><br>Research papers, books, notes — multiple files supported
+    </div>
+    <input type="file" id="files" accept="application/pdf" multiple hidden>
+    <div class="row"><button onclick="upload()">Upload &amp; Index</button></div>
+    <p class="status" id="uploadStatus"></p>
+  </div>
+  <div class="card">
+    <h2>💬 2. Ask a question</h2>
+    <div class="row" style="margin-top:0">
+      <input type="text" id="question" placeholder="e.g. What is the main contribution of this research paper?">
+      <select id="provider">
+        <option value="gemini">✨ Gemini</option>
+        <option value="gpt">🤖 GPT</option>
+        <option value="claude">🧡 Claude</option>
+      </select>
+      <button onclick="ask()">Ask</button>
+    </div>
+    <div id="result"></div>
+  </div>
+  <div class="card">
+    <h2>✅ 3. Check requirements</h2>
+    <p style="color:#475569;margin-bottom:12px">Upload a stakeholder requirement document above, then check it for mistakes before design starts.</p>
+    <div class="row" style="margin-top:0">
+      <button onclick="checkReq()">Check Requirements</button>
+      <button onclick="window.location='/download-report?format=pdf'">Download PDF</button>
+      <button onclick="window.location='/download-report?format=docx'">Download Word</button>
+    </div>
+    <div id="reqResult"></div>
+  </div>
+</div>
+<footer>Smart search · Verified answers · Page references</footer>
+<script>
+const filesInput=document.getElementById('files');
+filesInput.addEventListener('change',()=>{
+  const names=[...filesInput.files].map(f=>f.name).join(', ');
+  document.getElementById('drop').innerHTML='<b>'+filesInput.files.length+' file(s) selected</b><br>'+names;
+});
+async function upload(){
+  if(!filesInput.files.length){alert('Please choose PDF files first.');return;}
+  const fd=new FormData();
+  for(const f of filesInput.files) fd.append('files',f);
+  document.getElementById('uploadStatus').textContent='Indexing documents...';
+  const r=await fetch('/upload',{method:'POST',body:fd});
+  const d=await r.json();
+  document.getElementById('uploadStatus').textContent=
+    `✅ ${d.documents} document(s) ready. Smart search: ${d.semantic_search?'ON':'OFF'}`;
+}
+async function ask(){
+  const q=document.getElementById('question').value.trim();
+  if(!q){alert('Please type a question.');return;}
+  const box=document.getElementById('result');
+  box.innerHTML='<p class="status">Thinking...</p>';
+  const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({question:q,provider:document.getElementById('provider').value})});
+  const d=await r.json();
+  let html='';
+  if(d.error) html='<p class="check warn">⚠️ '+d.error+'</p>';
+  if(d.answer) html+='<div class="answer">'+d.answer+'</div>';
+  if(d.hallucination_check)
+    html+='<p class="check '+(d.hallucination_check.grounded?'ok':'warn')+'">'+
+      (d.hallucination_check.grounded?'✅ Answer verified — taken from your documents.'
+      :'⚠️ Please verify — some part of this answer may not be in your documents. Check the sources below.')+'</p>';
+  if(d.sources&&d.sources.length){
+    html+='<h2 style="margin-top:18px;font-size:15px;color:#172554">📄 Sources</h2>';
+    for(const s of d.sources)
+      html+=`<div class="src"><b>${s.source}</b><span class="badge">page ${s.page}</span><span class="badge">score ${s.score}</span><br>${s.text}...</div>`;
+  }
+  box.innerHTML=html;
+}
+async function checkReq(){
+  const box=document.getElementById('reqResult');
+  box.innerHTML='<p class="status">Checking requirements...</p>';
+  const r=await fetch('/check-requirements',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({text:'',provider:document.getElementById('provider').value})});
+  const d=await r.json();
+  let html='';
+  if(d.error) html='<p class="check warn">⚠️ '+d.error+'</p>';
+  if(d.summary) html+='<p class="check '+(d.ready?'ok':'warn')+'">'+(d.ready?'✅ ':'⚠️ ')+d.summary+'</p>';
+  for(const i of (d.issues||[]))
+    html+=`<div class="src"><b>${i.type}</b><br>${i.line}<br><span style="color:#64748b">${i.detail}</span></div>`;
+  if(d.note) html+='<p class="check warn">⚠️ '+d.note+'</p>';
+  if(d.ai_review) html+='<div class="answer">'+d.ai_review+'</div>';
+  box.innerHTML=html;
+}
+document.getElementById('question').addEventListener('keydown',e=>{if(e.key==='Enter')ask();});
+</script>
+</body>
+</html>

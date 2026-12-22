@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-multipart
+pydantic
+pypdf
+scikit-learn
+python-dotenv
+chromadb
+google-generativeai
+openai
+anthropic
+fpdf2
+python-docx
