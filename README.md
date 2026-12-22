@@ -6,6 +6,9 @@ answers questions with exact page references.
 ## Features
 
 - Upload multiple documents at once
+- RAG (Retrieval-Augmented Generation) — finds the right parts of the document first, then the AI answers from only those parts, so answers stay correct and verified
+- Requirement checker — finds unclear wording, missing details, and missing sections in stakeholder requirements before design starts
+- Downloadable PDF and Word report with issues, fixes, and AI review
 - Hybrid search — keyword (TF-IDF) + semantic (embeddings in ChromaDB)
 - Reranking of retrieved passages before answering
 - Hallucination check — flags answer sentences not supported by the documents
